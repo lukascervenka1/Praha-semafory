@@ -18,18 +18,19 @@ export class Timeline {
     this.active = active;
     const { svg, hours } = this, w = this.root.clientWidth, h = this.root.clientHeight;
     svg.replaceChildren(); svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-    const mid = h * 0.52, room = Math.max(4, mid - 20), foot = h - 16, step = w / 24, base = Object.values(hours)[0] ?? {};
+    const slim = h < 60; // on a phone only the bars
+    const mid = slim ? h - 12 : h * 0.52, room = Math.max(4, mid - (slim ? 6 : 20)), foot = h - 16, step = w / 24, base = Object.values(hours)[0] ?? {};
     const value = (c, i, k) => hours[c]?.[String(i).padStart(2, "0")]?.[k];
     const cars = Array.from({ length: 24 }, (_, i) => value(Object.keys(hours)[0], i, "veh_n") ?? 0), top = Math.max(1, ...cars);
     this.bars = cars.map((v, i) => el("rect", { x: i * step + 1, width: Math.max(1, step - 2), y: mid - 4 - (v / top) * room, height: (v / top) * room + 1, rx: 1.5, fill: "#8fa0b8" }, svg));
-    el("text", { x: 0, y: 10 }, svg).textContent = "Kolik jede aut (klikněte na hodinu)";
+    if (!slim) el("text", { x: 0, y: 10 }, svg).textContent = "Kolik jede aut (klikněte na hodinu)";
     const all = active.flatMap((c) => Array.from({ length: 24 }, (_, i) => value(c.id, i, "per_person") ?? 0)), most = Math.max(1, ...all);
-    for (const c of active) {
+    for (const c of slim ? [] : active) {
       let path = "";
       for (let i = 0; i < 24; i++) { const v = value(c.id, i, "per_person"); if (v != null) path += `${path ? "L" : "M"}${((i + 0.5) * step).toFixed(1)} ${(foot - 2 - (v / most) * (foot - mid - 6)).toFixed(1)}`; }
       el("path", { d: path, fill: "none", stroke: c.color, "stroke-width": 2, "stroke-linejoin": "round" }, svg);
     }
-    el("text", { x: 0, y: mid + 11 }, svg).textContent = "Jak dlouho se lidé zdrží";
+    if (!slim) el("text", { x: 0, y: mid + 11 }, svg).textContent = "Jak dlouho se lidé zdrží";
     for (let i = 0; i <= 24; i += w < 600 ? 6 : 3) el("text", { x: Math.min(w, i * step), y: h - 2, "text-anchor": i === 0 ? "start" : i === 24 ? "end" : "middle" }, svg).textContent = `${i}:00`;
     this.head = el("line", { y1: 0, y2: foot, stroke: "#ffb224", "stroke-width": 2 }, svg);
     this.set(this.at);

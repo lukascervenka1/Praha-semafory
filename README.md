@@ -1,6 +1,6 @@
 # Den na magistrále
 
-Interaktivní 3D model centra Prahy s dopravou ze simulace: od Národního muzea po Nuselský most a náměstí Míru s kostelem svaté Ludmily. Dá se jet v kabině tramvaje, jít po ulici jako chodec, létat volně nad městem a měnit hodinu dne nebo déšť.
+Interaktivní 3D model centra Prahy s dopravou ze simulace: od Národního muzea po Nuselský most a náměstí Míru s kostelem svaté Ludmily. Dá se jet v kabině tramvaje, jít po ulici jako chodec, létat volně nad městem, měnit hodinu dne nebo déšť a předat semafory jinému řízení.
 
 **Otevřít: https://lukascervenka1.github.io/Praha-semafory/**
 

@@ -464,6 +464,19 @@ export class Traffic {
     return best;
   }
 
+  /** The tram to ride: close to `spot`, with a good part of its way ahead, running now or soon after. */
+  nearestTram(d, t, spot) {
+    let best = null, least = Infinity;
+    for (const a of d.agents) {
+      const from = Math.max(t, a.start), left = a.start + a.count - from;
+      if (a.kind !== "tram_front" || left < 12) continue;
+      const o = a.first + Math.floor(from - a.start), away = Math.hypot(d.x[o] - spot.x, -d.y[o] - spot.z);
+      const cost = away + 6 * Math.max(0, 50 - left) + 20 * (from - t);
+      if (cost < least) { least = cost; best = a; }
+    }
+    return best;
+  }
+
   // the longest visible tram (or car) of the window, for the following camera
   pick(d, t, kind = "tram_front") {
     let best = null, most = 0;

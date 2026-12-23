@@ -33,17 +33,14 @@
 </header>
 
 <aside id="stats">
-  <dl>
+  <dl id="numbers">
     <div><dt>Projede aut za hodinu</dt><dd id="s-cars">–</dd></div>
     <div><dt>Průměrný člověk se zdrží</dt><dd id="s-delay">–</dd></div>
     <div><dt>Chodec čeká na zelenou</dt><dd id="s-ped">–</dd></div>
   </dl>
   <button id="results-open">Jak to dopadlo?</button>
-  <button id="more" class="plain" aria-expanded="false">Další</button>
   <button id="why-toggle" class="plain">Proč semafor přepnul?</button>
   <button id="names" class="plain" aria-pressed="true">Skrýt popisky</button>
-  <button data-effect="rain" class="plain phone" aria-pressed="false">Zapnout déšť</button>
-  <button data-effect="trails" class="plain phone" aria-pressed="false">Světelné stopy aut</button>
   <button id="help" class="plain">Nápověda</button>
 </aside>
 
@@ -61,19 +58,20 @@
 
 <div id="wipe" hidden><span id="wipe-left"></span><button id="wipe-handle" aria-label="Posunout dělicí čáru"></button><button id="wipe-right" title="Porovnat s jiným řízením"></button></div>
 
+<button id="drawer-open" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Nastavení</button>
+
 <footer id="panel">
   <div id="controls">
     <button id="play" aria-label="Přehrát nebo pozastavit"></button>
-    <div class="field" id="who"><span>Semafory řídí</span><div class="group" role="radiogroup" aria-label="Kdo řídí semafory" id="controllers"></div><select class="list" id="controllers-list" aria-label="Kdo řídí semafory"></select></div>
+    <div class="field" id="who"><span>Semafory řídí</span><div class="group" role="radiogroup" aria-label="Kdo řídí semafory" id="controllers"></div></div>
     <div class="field" id="look"><span>Dívat se</span>
       <div class="group" role="radiogroup" aria-label="Kamera" id="cameras">
-        <button role="radio" data-camera="film">Film</button>
-        <button role="radio" data-camera="follow">Za tramvají</button>
-        <button role="radio" data-camera="ride">V tramvaji</button>
-        <button role="radio" data-camera="walk">Jako chodec</button>
-        <button role="radio" data-camera="free">Volně</button>
+        <button role="radio" data-camera="film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9.7h4M4 14.3h4M16 9.7h4M16 14.3h4"/></svg><span>Film</span></button>
+        <button role="radio" data-camera="follow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6h11l1 4v7.5h-13V10zM5.5 12h13M9 6l3-3.5L15 6M8 20.5l1.5-3M16 20.5l-1.5-3"/></svg><span>Za tramvají</span></button>
+        <button role="radio" data-camera="ride"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 13l4-3.4M12 5.5V8M4.5 13H7M17 13h2.5"/></svg><span>V tramvaji</span></button>
+        <button role="radio" data-camera="walk"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12.5" cy="4.6" r="1.9"/><path d="M12.3 8.5 11 14l3 2.6 1 4.4M11 14l-3.2 7M12.3 8.5 8.6 10.6 8 14M12.3 8.5l2.6 3 3 .8"/></svg><span>Jako chodec</span></button>
+        <button role="radio" data-camera="free"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg><span>Volně</span></button>
       </div>
-      <select class="list" id="cameras-list" aria-label="Kamera"></select>
     </div>
     <div class="field"><span>Rychlost</span><button id="speed" class="toggle" title="Kolikrát rychleji než ve skutečnosti" aria-label="Rychlost provozu">8×</button></div>
     <div class="field" id="effects"><span>Pro oko</span><div class="group"><button data-effect="rain" aria-pressed="false" title="Déšť je jen pro oko, provoz nemění">Déšť</button><button data-effect="trails" aria-pressed="false" title="Kudy auta projela za posledních 14 sekund">Stopy aut</button></div></div>
@@ -81,6 +79,11 @@
   <div id="timeline" tabindex="0" role="slider" aria-label="Hodina dne" aria-valuemin="0" aria-valuemax="23" aria-valuenow="0"></div>
   <p id="legal"><strong>Simulace. Stav semaforů není skutečný.</strong> Mapa © přispěvatelé OpenStreetMap, © IPR Praha. <button id="about-open">Odkud jsou data</button></p>
 </footer>
+
+<div id="drawer" hidden>
+  <button id="drawer-shade" aria-label="Zavřít nastavení" tabindex="-1"></button>
+  <section aria-label="Nastavení"><button id="drawer-close" aria-label="Zavřít nastavení">×</button><div id="drawer-in"></div></section>
+</div>
 
 <div id="tour" hidden></div>
 <dialog id="about">

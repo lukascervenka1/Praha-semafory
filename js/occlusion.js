@@ -13,7 +13,7 @@ const shader = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexSh
 export class OcclusionPass extends Pass {
   constructor(camera) {
     super();
-    this.camera = camera; this.strength = 1; this.contrast = 1.1;
+    this.camera = camera; this.cheap = false; this.strength = 1; this.contrast = 1.1;
     const o = { type: THREE.UnsignedByteType, depthBuffer: false };
     this.a = new THREE.WebGLRenderTarget(1, 1, o); this.b = new THREE.WebGLRenderTarget(1, 1, o);
     const view = { tDepth: { value: null }, lens: { value: new THREE.Vector2() }, range: { value: new THREE.Vector2() } };
@@ -59,6 +59,8 @@ export class OcclusionPass extends Pass {
 
   render(renderer, write, read) {
     this.depth = read.depthTexture; // for passes after this one
+    this.mix.uniforms.tDiffuse.value = read.texture; this.mix.uniforms.contrast.value = this.contrast; this.mix.uniforms.strength.value = this.cheap ? 0 : this.strength;
+    if (this.cheap) { this.#draw(renderer, this.mix, this.renderToScreen ? null : write); return; }
     const c = this.camera, t = Math.tan(THREE.MathUtils.degToRad(c.fov / 2));
     this.view.lens.value.set(t * c.aspect, t); this.view.range.value.set(c.near, c.far); this.view.tDepth.value = read.depthTexture;
     this.find.uniforms.texel.value.set(1 / this.w, 1 / this.h);
@@ -67,7 +69,7 @@ export class OcclusionPass extends Pass {
     this.#draw(renderer, this.blur, this.b);
     this.blur.uniforms.tMap.value = this.b.texture; this.blur.uniforms.dir.value.set(0, 1 / this.h);
     this.#draw(renderer, this.blur, this.a);
-    this.mix.uniforms.tMap.value = this.a.texture; this.mix.uniforms.tDiffuse.value = read.texture; this.mix.uniforms.strength.value = this.strength; this.mix.uniforms.contrast.value = this.contrast;
+    this.mix.uniforms.tMap.value = this.a.texture;
     this.#draw(renderer, this.mix, this.renderToScreen ? null : write);
   }
 

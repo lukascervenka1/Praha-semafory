@@ -15,6 +15,7 @@ import { OcclusionPass } from "./occlusion.js";
 import { Results } from "./results.js";
 import { Sky } from "./sky.js";
 import { groundTexture, loadSurfaces, shared } from "./surfaces.js";
+import { Drawer } from "./phone.js";
 import { Timeline } from "./timeline.js";
 import { buildChurch, buildMuseum } from "./museum.js";
 import { Tour } from "./tour.js";
@@ -32,7 +33,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: "high-perfor
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-let ratio = Math.min(devicePixelRatio, 1.75);
+const HAND = matchMedia("(pointer: coarse)").matches; // a phone: shorter rays, fewer drops, no soft corners
+let ratio = Math.min(devicePixelRatio, HAND ? 1.5 : 1.75);
 renderer.setPixelRatio(ratio);
 
 const scene = new THREE.Scene();
@@ -40,9 +42,9 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 5000);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.55, 1.0);
 const occlusion = new OcclusionPass(camera);
+occlusion.cheap = HAND;
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(occlusion);
-const HAND = matchMedia("(pointer: coarse)").matches; // a phone: shorter rays, fewer drops
 const wet = new WetPass(camera, () => occlusion.depth, HAND ? 14 : 30);
 if (HAND) wet.scale = 0.5;
 composer.addPass(wet);
@@ -88,13 +90,13 @@ function resize() {
 // ------------------------------------------------------------ drawing
 
 const inFilm = (hours) => state.camera === "film" && !state.event && !document.body.classList.contains("intro") && hours.has(state.hour);
-const EFFECTS = { rain: [RAINY, "Zapnout déšť", "Vypnout déšť"], trails: [TRAILS, "Světelné stopy aut", "Skrýt stopy aut"] };
+const EFFECTS = { rain: RAINY, trails: TRAILS };
 let shownHour = -1, told = "";
 function tellEffects() { // the buttons say what can be seen, also when the film decides
-  const now = Object.entries(EFFECTS).map(([id, [hours]]) => Boolean(state[id] ?? inFilm(hours)));
+  const now = Object.entries(EFFECTS).map(([id, hours]) => Boolean(state[id] ?? inFilm(hours)));
   if (told === String(now)) return;
   told = String(now);
-  Object.entries(EFFECTS).forEach(([id, [, on, off]], i) => document.querySelectorAll(`[data-effect=${id}]`).forEach((b) => { b.setAttribute("aria-pressed", String(now[i])); if (b.classList.contains("phone")) b.textContent = now[i] ? off : on; }));
+  Object.keys(EFFECTS).forEach((id, i) => document.querySelector(`[data-effect=${id}]`).setAttribute("aria-pressed", String(now[i])));
 }
 function effects(dt) {
   const want = Number(state.rain ?? inFilm(RAINY)), r = shared.rain, cut = shownHour !== state.hour;
@@ -107,6 +109,7 @@ function effects(dt) {
 
 function draw() {
   const at = skyHour(), sides = shown();
+  if (tick++ % every === 0) renderer.shadowMap.needsUpdate = true;
   if (!state.data[sides[0]]) return;
   traffic.look(camera); lookAtMonuments?.(camera);
   // from high up one sees through less haze, or the whole city would be grey
@@ -181,9 +184,9 @@ const UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), look = new TH
 function follow(back, up, side, dt) {
   const d = state.data[shown()[0]];
   let a = state.follow;
-  if (!a || state.t > a.start + a.count - 2) {
+  if (!a || state.t > a.start + a.count - 2 || (state.camera === "follow" && state.t < a.start)) {
     const clear = back < 0 && d ? traffic.pickClear(d, state.t, { back, side }, shotNow().seconds * state.speed + 1) : null;
-    a = state.follow = clear?.agent ?? traffic.pick(d, state.t); state.side = clear?.side ?? side; state.cutIn = true;
+    a = state.follow = clear?.agent ?? (state.camera === "follow" ? nextTram(d) : traffic.pick(d, state.t)); state.side = clear?.side ?? side; state.cutIn = true;
   }
   if (back < 0) side = state.side;
   let turn = 0;
@@ -202,6 +205,7 @@ function follow(back, up, side, dt) {
   seat.lerp(from, k); look.lerp(to, state.cutIn ? 1 : 1 - Math.exp(-dt * 5));
   state.cutIn = false;
   camera.position.copy(seat); camera.lookAt(look);
+  if (state.camera === "follow") spot.copy(to);
   return true;
 }
 
@@ -224,18 +228,42 @@ function gaze() {
   if (Math.abs(camera.fov - view * zoom) > 0.01) { camera.fov = view * zoom; camera.updateProjectionMatrix(); }
 }
 
+// The tram closest to where one was looking. If none runs, the clock moves to when the next one comes.
+const spot = new THREE.Vector3();
+let seeking = false;
+function nextTram(d) {
+  if (busy || seeking || !d) return null;
+  const a = traffic.nearestTram(d, state.t, spot) ?? traffic.nearestTram(d, 0, spot); // near the end of the window back to its beginning
+  if (a && a.start + a.count - state.t < 12) state.t = a.start + 0.5;
+  if (a) { if (a.start > state.t) state.t = a.start + 0.5; return a; }
+  seeking = true;
+  laterTram().finally(() => { seeking = false; });
+  return null;
+}
+async function laterTram() {
+  const mode = state.camera, was = state.hour;
+  for (let k = 1; k < 24 && state.camera === mode && !state.event; k++) {
+    const hour = (was + k) % 24, d = await windowOf(shown()[0], hour).catch(() => null);
+    if (!d || !traffic.nearestTram(d, 0, spot)) continue;
+    if (state.camera !== mode || state.hour !== was) return;
+    await go(hour);
+    say(`V tuhle hodinu tu tramvaj nejede. Přeskočili jsme na ${hour}:30.`);
+    return;
+  }
+}
+
 const car = new THREE.Matrix4();
 const CAB = [6.06, -0.17, 2.20]; // the eyes of the driver, who is not drawn meanwhile
 function ride(dt) {
   const d = state.data[shown()[0]];
   if (!d) return;
   let a = state.follow;
-  if (!a || state.t > a.start + a.count - 2 || state.t < a.start) { a = state.follow = traffic.pick(d, state.t); state.cutIn = true; }
-  if (!a?.kind.startsWith("tram_")) { cab.hide(); $("walk").textContent = "V tuto chvíli tu žádná tramvaj nejede."; if (a) follow(24, 11, 0, dt); state.follow = null; return; }
+  if (!a || state.t > a.start + a.count - 2 || state.t < a.start) { a = state.follow = nextTram(d); state.cutIn = true; }
+  if (!a) { cab.hide(); return; }
   if ($("walk").textContent) $("walk").textContent = "";
   const p = traffic.seat(d, a, state.t, ...CAB), k = state.cutIn ? 1 : 1 - Math.exp(-dt * 9);
-  camera.position.set(p.x, p.z, -p.y);
-  from.set(Math.cos(p.h), p.lean - 0.22, -Math.sin(p.h)); // the desk belongs to the view
+  camera.position.set(p.x, p.z, -p.y); spot.copy(camera.position);
+  from.set(Math.cos(p.h), p.lean - (innerWidth < innerHeight ? 0.09 : 0.22), -Math.sin(p.h)); // the desk belongs to the view
   look.lerp(from, k); state.cutIn = false; // the body does not follow each twitch of the rails
   camera.lookAt(to.copy(camera.position).add(look));
   gaze();
@@ -281,10 +309,13 @@ function hint(mode) {
   $("hint").classList.remove("on");
   if (mode === "film" || hinted.has(way)) return;
   hinted.add(way);
-  $("hint").textContent = way === "free"
+  say(way === "free"
     ? COARSE.matches ? "Jedním prstem mapu posouváte. Dvěma ji přiblížíte, otočíte nebo nakloníte." : "Tažením mapu posouváte, pravým tlačítkem otáčíte, kolečkem přibližujete. Jde to i šipkami a klávesami Q a E."
-    : COARSE.matches ? "Tažením se rozhlížíte, dvěma prsty přiblížíte." : "Tažením se rozhlížíte, kolečkem přiblížíte.";
-  $("hint").classList.add("on"); $("hint").classList.toggle("higher", way === "look");
+    : COARSE.matches ? "Tažením se rozhlížíte, dvěma prsty přiblížíte." : "Tažením se rozhlížíte, kolečkem přiblížíte.", way === "look");
+}
+function say(text, higher = false) {
+  $("hint").textContent = text;
+  $("hint").classList.add("on"); $("hint").classList.toggle("higher", higher);
   clearTimeout(hintEnds); hintEnds = setTimeout(() => $("hint").classList.remove("on"), 7000);
 }
 
@@ -302,6 +333,7 @@ function setCamera(mode) {
     }
     if (state.camera === "film") setSpeed(4);
   }
+  if (state.camera === "free") spot.copy(steer.now.target); else if (state.camera !== "follow" && state.camera !== "ride") spot.copy(state.camera === "film" ? look : camera.position);
   if (mode === "film") { state.film = STARTS[state.hour] + 0.01; state.t = 8; setSpeed(8); }
   if (mode === "walk") { state.walker = null; setSpeed(Math.min(2, state.speed)); }
   if (mode === "follow") { state.cutIn = true; state.follow = null; setSpeed(state.speed > 4 ? 4 : state.speed); }
@@ -368,7 +400,6 @@ function numbers() {
 
 function mark(group, key, value) {
   for (const b of $(group).querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset[key] === String(value)));
-  $(`${group}-list`).value = value;
 }
 const SPEEDS = [1, 2, 4, 8];
 function setSpeed(v) { state.speed = v; $("speed").textContent = `${v}×`; }
@@ -483,12 +514,8 @@ function wire() {
     if (CONTROLLERS[id]?.ai) b.dataset.ai = "";
     b.onclick = () => setController(id);
     box.append(b);
-    $("controllers-list").append(new Option(b.textContent, id));
   }
-  for (const b of $("cameras").children) $("cameras-list").append(new Option(b.textContent, b.dataset.camera));
-  $("controllers-list").onchange = (e) => setController(e.target.value);
-  $("cameras-list").onchange = (e) => setCamera(e.target.value);
-  $("more").onclick = (e) => e.currentTarget.setAttribute("aria-expanded", String($("stats").classList.toggle("open")));
+  const drawer = new Drawer();
   const high = THREE.MathUtils.degToRad(84), slant = THREE.MathUtils.degToRad(32);
   const nav = {
     north: () => steer.fly({ az: 0 }),
@@ -505,10 +532,10 @@ function wire() {
   for (const s of results.scenarios.filter((x) => x.kind === "event")) pick.querySelector("optgroup").append(new Option(s.title, s.name));
   pick.onchange = () => (pick.value ? watch(pick.value) : go(12).then(() => play(true)));
   $("results-open").onclick = () => sheet.open(state.event?.name ?? nearest(state.hour));
-  for (const b of document.querySelectorAll("[data-effect]")) b.onclick = () => { const id = b.dataset.effect; state[id] = !(state[id] ?? inFilm(EFFECTS[id][0])); };
+  for (const b of document.querySelectorAll("[data-effect]")) b.onclick = () => { const id = b.dataset.effect; state[id] = !(state[id] ?? inFilm(EFFECTS[id])); };
   $("why-toggle").onclick = () => { why.open(!why.shown); };
   $("names").onclick = (e) => { state.names = !state.names; e.currentTarget.setAttribute("aria-pressed", String(state.names)); e.currentTarget.textContent = state.names ? "Skrýt popisky" : "Ukázat popisky"; };
-  const tour = new Tour($("tour"));
+  const tour = new Tour($("tour"), drawer);
   $("help").onclick = () => { const was = state.playing; play(false); tour.open(() => play(was)); };
   $("about-open").onclick = () => { $("about").showModal(); $("about").scrollTop = 0; };
   $("about-close").onclick = () => $("about").close();
@@ -550,7 +577,20 @@ function about() {
 
 // ------------------------------------------------------------ start
 
-let last = 0, slow = 0, frames = 0;
+let last = 0, slow = 0, frames = 0, spent = 0, before = null, sharp = false, every = HAND ? 2 : 1, tick = 0;
+renderer.shadowMap.autoUpdate = false;
+/** A slow graphics card first loses what is hardly missed, sharpness comes last and only if it helps. */
+function lighten(late, mean) {
+  if (before) {
+    if (mean > before.mean * 0.93) { ratio = before.ratio; sharp = true; resize(); } // fewer pixels changed nothing but the picture
+    before = null;
+  }
+  if (!late) return;
+  if (wet.enabled && wet.scale > 0.5) { wet.scale = 0.5; resize(); }
+  else if (!occlusion.cheap) occlusion.cheap = true;
+  else if (every < 4) every++;
+  else if (!sharp && ratio > 0.75) { before = { ratio, mean }; ratio = Math.max(0.75, ratio * 0.82); resize(); }
+}
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000 || 0.016);
   last = now;
@@ -574,9 +614,9 @@ function frame(now) {
   draw();
   moveLabels();
   if (state.camera === "free") $("needle").style.transform = `rotate(${steer.now.az}rad)`;
-  // a slow graphics card gets fewer pixels, not a choppy film
   if (dt > 0.026) slow++;
-  if (++frames === 90) { if (slow > 55 && wet.enabled && wet.scale > 0.5) { wet.scale = 0.5; resize(); } else if (slow > 55 && ratio > 0.7) { ratio = Math.max(0.65, ratio * 0.82); resize(); } frames = slow = 0; }
+  spent += dt;
+  if (++frames === 90) { lighten(slow > 55, spent / frames); frames = slow = spent = 0; }
 }
 
 async function start() {
@@ -642,6 +682,7 @@ async function start() {
   await show(state.hour, { soft: false });
   mark("controllers", "controller", first);
   modeName();
+  city.arrays = null; // the graphics card has its own copy
   timeline.draw(available().map((x) => ({ id: x, color: CONTROLLERS[x].color })));
   window.stage = { frame, composer, occlusion, shared, state, scene, camera, renderer, traffic, sky, why, sheet, watch, go, setCamera, setController, play, look, steer, wet, trails, sparks: () => sparks, cab: () => cab, ratio: () => ratio };
   renderer.setAnimationLoop(frame);
@@ -651,7 +692,7 @@ async function start() {
   $("start-results").hidden = Boolean(AREA);
   if (AREA) { // no comparison and no events on the wider area yet
     $("results-open").hidden = true; $("situation").hidden = true;
-    document.querySelector("#legal strong").textContent = "Náhled širší oblasti, čísla jsou zkušební. Simulace, stav semaforů není skutečný.";
+    document.querySelector("#legal strong").textContent = "Zkušební čísla. Simulace, stav semaforů není skutečný.";
   }
 }
 

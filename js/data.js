@@ -35,7 +35,8 @@ export async function loadCity(area = "") {
   const { head, buf, at } = await unpack(`data/city${area && `_${area}`}.bin.gz`);
   const arrays = {};
   for (const [k, [offset, rows, width]] of Object.entries(head.arrays)) {
-    arrays[k] = { data: new Float32Array(buf, at + offset, rows * width), rows, width };
+    const view = new Float32Array(buf, at + offset, rows * width);
+    arrays[k] = { data: view.length > 2e6 ? view : view.slice(), rows, width }; // a small one kept for later must not hold the whole file
   }
   return { ...head, arrays };
 }
