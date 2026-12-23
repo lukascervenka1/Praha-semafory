@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="cs" data-area="siroka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Den na magistrále</title>
+<meta name="claude:search" content="Interaktivní 3D model centra Prahy s dopravou ze simulace: magistrála od Národního muzea po Nuselský most a náměstí Míru s kostelem svaté Ludmily. Dá se jet v kabině tramvaje, chodit po ulici, létat volně nad městem a měnit hodinu dne nebo déšť. 3D city, traffic simulation.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b1220'/><circle cx='8' cy='8' r='4' fill='%23ffb224'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports": {"three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/"}}
+</script>
+</head>
+<body class="intro">
+<canvas id="scene" aria-label="3D model okolí I. P. Pavlova s dopravou ze simulace"></canvas>
+<canvas id="dissolve" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<section id="welcome">
+  <h1>Den na magistrále</h1>
+  <p class="ask">Centrum Prahy a jeho doprava ve 3D</p>
+  <p>Tohle je počítačový model centra Prahy od Národního muzea po Nuselský most a náměstí Míru. Jezdí v něm auta, tramvaje a chodci podle sčítání a jízdních řádů. Projeďte se v tramvaji, rozhlédněte se volně nad městem a zkuste semafory předat jinému řízení.</p>
+  <div class="row"><button id="start" disabled>Načítám město…</button><button id="start-results" hidden>Ukázat výsledek</button></div>
+  <p class="fine">Je to simulace, ne živý přenos. Film trvá asi dvě minuty.</p>
+</section>
+
+<header id="clock" aria-live="off">
+  <div id="time">00:00</div>
+  <div id="mode-name"></div>
+  <p id="mode-how"></p>
+  <select id="situation" aria-label="Situace na mapě"><option value="">Běžný den</option><optgroup label="Mimořádné situace"></optgroup></select>
+  <p id="situation-note"></p>
+</header>
+
+<aside id="stats">
+  <dl>
+    <div><dt>Projede aut za hodinu</dt><dd id="s-cars">–</dd></div>
+    <div><dt>Průměrný člověk se zdrží</dt><dd id="s-delay">–</dd></div>
+    <div><dt>Chodec čeká na zelenou</dt><dd id="s-ped">–</dd></div>
+  </dl>
+  <button id="results-open">Jak to dopadlo?</button>
+  <button id="more" class="plain" aria-expanded="false">Další</button>
+  <button id="why-toggle" class="plain">Proč semafor přepnul?</button>
+  <button id="names" class="plain" aria-pressed="true">Skrýt popisky</button>
+  <button data-effect="rain" class="plain phone" aria-pressed="false">Zapnout déšť</button>
+  <button data-effect="trails" class="plain phone" aria-pressed="false">Světelné stopy aut</button>
+  <button id="help" class="plain">Nápověda</button>
+</aside>
+
+<p id="subtitle" aria-live="polite"></p>
+<div id="walk" hidden></div>
+<p id="hint" role="status"></p>
+<div id="nav" role="group" aria-label="Pohyb po mapě" hidden>
+  <button data-nav="north" title="Otočit k severu (N)" aria-label="Otočit k severu"><svg viewBox="0 0 24 24" aria-hidden="true" id="needle"><path class="n" d="M12 2 16 12H8z"/><path class="s" d="M12 22 8 12h8z"/></svg></button>
+  <button data-nav="in" title="Přiblížit (+)" aria-label="Přiblížit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button data-nav="out" title="Oddálit (-)" aria-label="Oddálit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button data-nav="tilt" title="Pohled shora nebo zešikma" aria-label="Pohled shora nebo zešikma"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 12 10l9 5-9 5zM12 2v6M9.5 5.5 12 8l2.5-2.5"/></svg></button>
+  <button data-nav="home" title="Zpět na výchozí pohled" aria-label="Zpět na výchozí pohled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7M6.5 9.5V20h11V9.5"/></svg></button>
+</div>
+<aside id="why" aria-label="Proč semafor přepnul" hidden></aside>
+
+<div id="wipe" hidden><span id="wipe-left"></span><button id="wipe-handle" aria-label="Posunout dělicí čáru"></button><button id="wipe-right" title="Porovnat s jiným řízením"></button></div>
+
+<footer id="panel">
+  <div id="controls">
+    <button id="play" aria-label="Přehrát nebo pozastavit"></button>
+    <div class="field" id="who"><span>Semafory řídí</span><div class="group" role="radiogroup" aria-label="Kdo řídí semafory" id="controllers"></div><select class="list" id="controllers-list" aria-label="Kdo řídí semafory"></select></div>
+    <div class="field" id="look"><span>Dívat se</span>
+      <div class="group" role="radiogroup" aria-label="Kamera" id="cameras">
+        <button role="radio" data-camera="film">Film</button>
+        <button role="radio" data-camera="follow">Za tramvají</button>
+        <button role="radio" data-camera="ride">V tramvaji</button>
+        <button role="radio" data-camera="walk">Jako chodec</button>
+        <button role="radio" data-camera="free">Volně</button>
+      </div>
+      <select class="list" id="cameras-list" aria-label="Kamera"></select>
+    </div>
+    <div class="field"><span>Rychlost</span><button id="speed" class="toggle" title="Kolikrát rychleji než ve skutečnosti" aria-label="Rychlost provozu">8×</button></div>
+    <div class="field" id="effects"><span>Pro oko</span><div class="group"><button data-effect="rain" aria-pressed="false" title="Déšť je jen pro oko, provoz nemění">Déšť</button><button data-effect="trails" aria-pressed="false" title="Kudy auta projela za posledních 14 sekund">Stopy aut</button></div></div>
+  </div>
+  <div id="timeline" tabindex="0" role="slider" aria-label="Hodina dne" aria-valuemin="0" aria-valuemax="23" aria-valuenow="0"></div>
+  <p id="legal"><strong>Simulace. Stav semaforů není skutečný.</strong> Mapa © přispěvatelé OpenStreetMap, © IPR Praha. <button id="about-open">Odkud jsou data</button></p>
+</footer>
+
+<div id="tour" hidden></div>
+<dialog id="about">
+  <h2 tabindex="-1" autofocus>Co tu vidíte a odkud to je</h2>
+  <div id="about-text"></div>
+  <button id="about-close">Zavřít</button>
+</dialog>
+<dialog id="results"></dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
